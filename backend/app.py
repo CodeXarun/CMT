@@ -458,7 +458,7 @@ def make_handler(store, frontend_dist=DEFAULT_FRONTEND_DIST):
 
 
 def create_server(
-    host="127.0.0.1",
+    host="0.0.0.0",
     port=8000,
     input_dir=DEFAULT_INPUT_DIR,
     output_dir=DEFAULT_OUTPUT_DIR,
@@ -472,13 +472,34 @@ def create_server(
 
 def main():
     parser = argparse.ArgumentParser(description="CMT Staff Review Web Application")
-    parser.add_argument("--input", default=DEFAULT_INPUT_DIR, help="Input data directory")
-    parser.add_argument("--output", default=DEFAULT_OUTPUT_DIR, help="Pipeline output directory")
-    parser.add_argument("--port", type=int, default=8000, help="Port to listen on (default: 8000)")
+    parser.add_argument(
+        "--input",
+        default=DEFAULT_INPUT_DIR,
+        help="Input data directory"
+    )
+    parser.add_argument(
+        "--output",
+        default=DEFAULT_OUTPUT_DIR,
+        help="Pipeline output directory"
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("PORT", "8000")),
+        help="Port to listen on"
+    )
+
     args = parser.parse_args()
 
-    server = create_server(port=args.port, input_dir=args.input, output_dir=args.output)
-    print(f"Staff Review Dashboard running at http://127.0.0.1:{args.port}")
+    server = create_server(
+        host="0.0.0.0",
+        port=args.port,
+        input_dir=args.input,
+        output_dir=args.output
+    )
+
+    print(f"Staff Review Dashboard running on port {args.port}")
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -488,3 +509,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
