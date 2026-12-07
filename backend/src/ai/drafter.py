@@ -25,9 +25,19 @@ AREA_DETAILS = {
 }
 
 
+MAX_PROMPT_FIELD_CHARS = 2000
+
+
 def clean_text(value):
     """Return trimmed string or empty string."""
     return value.strip() if isinstance(value, str) else ""
+
+
+def truncate_for_prompt(text, max_chars=MAX_PROMPT_FIELD_CHARS):
+    """Limit long text fields in the LLM prompt without altering original evidence."""
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars] + "... [truncated]"
 
 
 def build_evidence(experience, project_idea):
@@ -54,28 +64,80 @@ def compute_review_flags(rule_results, experience, project_idea):
     return len(reasons) > 0, reasons
 
 
-def parse_ai_json(response_text):
-    """Strip optional code fences, parse JSON, and validate required draft keys."""
+def reconstruct_suggested_areas(requested_areas, rule_results=None):
+    """Build suggested_areas strictly from requested_areas and Python rule results."""
+    rules_by_area = {
+        r.get("area_id"): r
+        for r in (rule_results or [])
+        if isinstance(r, dict) and r.get("area_id")
+    }
+    reconstructed = []
+    seen = set()
+    for area_id in requested_areas or []:
+        if area_id not in AREA_DETAILS or area_id in seen:
+            continue
+        seen.add(area_id)
+        area_name = AREA_DETAILS[area_id][1]
+        rule = rules_by_area.get(area_id)
+        if rule is None:
+            reason = f"Applicant requested {area_name}."
+        elif rule.get("eligible", False):
+            reason = f"Applicant requested {area_name} and passed deterministic rule checks."
+        else:
+            reason = f"Applicant requested {area_name}; deterministic rule checks require staff review."
+        reconstructed.append({"area_id": area_id, "reason": reason})
+    return reconstructed
+
+
+def parse_ai_json(response_text, requested_areas=None, rule_results=None):
+    """Strip optional code fences, parse JSON, and safely normalize required draft keys."""
+    if not isinstance(response_text, str) or not response_text.strip():
+        raise ValueError("LLM returned an empty response.")
+
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", response_text.strip()).strip()
-    data = json.loads(cleaned)
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            data = json.loads(cleaned[start : end + 1])
+        else:
+            raise
 
     if not isinstance(data, dict):
         raise ValueError("LLM response must be a JSON object.")
 
-    required = ("tags", "summary", "suggested_areas", "questions_for_staff")
-    missing = [key for key in required if key not in data]
-    if missing:
-        raise ValueError(f"Missing required fields: {', '.join(missing)}")
+    # Summary cannot be fabricated; require a non-empty string.
+    summary = data.get("summary")
+    if not isinstance(summary, str) or not summary.strip():
+        raise ValueError("Missing or invalid 'summary' field.")
 
-    if (
-        not isinstance(data["tags"], list)
-        or not isinstance(data["summary"], str)
-        or not isinstance(data["suggested_areas"], list)
-        or not isinstance(data["questions_for_staff"], list)
-    ):
-        raise ValueError("LLM response fields have invalid types.")
+    # Safely normalize optional/omitted list fields without fabricating content.
+    tags = data.get("tags")
+    if tags is None:
+        tags = []
+    elif not isinstance(tags, list):
+        raise ValueError("LLM response field 'tags' must be a list.")
 
-    return data
+    questions = data.get("questions_for_staff")
+    if questions is None:
+        questions = []
+    elif not isinstance(questions, list):
+        raise ValueError("LLM response field 'questions_for_staff' must be a list.")
+
+    suggested_areas = data.get("suggested_areas")
+    if suggested_areas is None:
+        suggested_areas = reconstruct_suggested_areas(requested_areas, rule_results)
+    elif not isinstance(suggested_areas, list):
+        raise ValueError("LLM response field 'suggested_areas' must be a list.")
+
+    return {
+        "tags": tags,
+        "summary": summary.strip(),
+        "suggested_areas": suggested_areas,
+        "questions_for_staff": questions,
+    }
 
 
 def generate_offline_draft(application, rule_results=None):
@@ -156,10 +218,10 @@ def generate_ai_draft(application, rule_results=None):
     project_idea = clean_text(application.get("project_idea"))
     requested_areas = application.get("requested_areas", [])
 
-    # Send only drafting fields; exclude personal contact details.
+    # Send only drafting fields; exclude personal contact details and cap long text.
     payload = {
-        "experience": experience,
-        "project_idea": project_idea,
+        "experience": truncate_for_prompt(experience),
+        "project_idea": truncate_for_prompt(project_idea),
         "requested_areas": [
             {"area_id": a, "area_name": AREA_DETAILS[a][1]}
             for a in requested_areas
@@ -175,12 +237,18 @@ def generate_ai_draft(application, rule_results=None):
         ],
     }
 
+    # Prompt kept deliberately short: every input token counts against the
+    # per-minute token budget, and concise output halves the OTPM cost per draft.
     system_prompt = (
-        "You help staff review workshop applications. Do not approve or reject applicants.\n"
-        "Return ONLY valid JSON with keys: tags, summary, suggested_areas, questions_for_staff.\n"
-        f"Allowed tags: {', '.join(ALLOWED_TAGS)}.\n"
-        "Only suggest areas present in requested_areas, each with {area_id, reason}.\n"
-        "Do not invent skills or experience."
+        "You help staff review workshop applications. Write all text in English only.\n"
+        "Do not approve or reject applicants.\n"
+        "Return ONLY a valid JSON object with all four keys, none omitted (use [] if empty):\n"
+        '{"tags": [...], "summary": "...", "suggested_areas": [{"area_id": "...", "reason": "..."}], "questions_for_staff": [...]}\n'
+        f"Allowed tags: {', '.join(ALLOWED_TAGS)}. Use at most 4, only if clearly supported.\n"
+        "suggested_areas: only area_ids from requested_areas, each with a short reason.\n"
+        "summary: factual third person, at most 60 words.\n"
+        "questions_for_staff: at most 3 short questions, only when genuinely needed.\n"
+        "Do not invent skills, experience, or evidence."
     )
 
     messages = [
@@ -188,27 +256,42 @@ def generate_ai_draft(application, rule_results=None):
         {"role": "user", "content": json.dumps(payload)},
     ]
 
-    response_text = generate_llm_response(
-        messages,
-        response_format={"type": "json_object"},
-    )
+    try:
+        response_text = generate_llm_response(
+            messages,
+            response_format={"type": "json_object"},
+        )
+    except RuntimeError as err:
+        # Some models (e.g. allam-2-7b) occasionally fail Groq's strict json_object validator (HTTP 400).
+        if "status 400" in str(err) or "json_validate_failed" in str(err):
+            response_text = generate_llm_response(messages, response_format=None)
+        else:
+            raise
 
     try:
-        ai_result = parse_ai_json(response_text)
+        ai_result = parse_ai_json(response_text, requested_areas, rule_results)
     except (json.JSONDecodeError, ValueError) as err:
         # Make at most one retry for invalid JSON output.
         retry_messages = messages + [
             {"role": "assistant", "content": response_text},
             {
                 "role": "user",
-                "content": f"Invalid JSON ({err}). Return ONLY valid JSON with keys: tags, summary, suggested_areas, questions_for_staff.",
+                "content": (
+                    f"Invalid JSON ({err}). Return ONLY a valid JSON object in English with ALL FOUR keys: "
+                    "tags, summary, suggested_areas, questions_for_staff."
+                ),
             },
         ]
         retry_text = generate_llm_response(
             retry_messages,
             response_format={"type": "json_object"},
         )
-        ai_result = parse_ai_json(retry_text)
+        try:
+            ai_result = parse_ai_json(retry_text, requested_areas, rule_results)
+        except (json.JSONDecodeError, ValueError) as retry_err:
+            raise ValueError(
+                f"Unrepairable LLM response for {application_id}: {retry_err}"
+            ) from retry_err
 
     tags = list(dict.fromkeys(
         t for t in ai_result["tags"] if isinstance(t, str) and t in ALLOWED_TAGS

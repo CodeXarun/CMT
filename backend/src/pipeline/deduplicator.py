@@ -66,7 +66,13 @@ def deduplicate_applications(applications):
             )
         )
 
-        current_applications.append(records[-1])
-        superseded_applications.extend(records[:-1])
+        newest = records[-1]
+        current_applications.append(newest)
+
+        for older in records[:-1]:
+            # Record which application replaced this one (superseded.csv).
+            replaced = dict(older)
+            replaced["replaced_by"] = newest["data"].get("application_id", "")
+            superseded_applications.append(replaced)
 
     return current_applications, superseded_applications

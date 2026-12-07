@@ -1,4 +1,3 @@
-
 import argparse
 
 from src.pipeline.processor import process_applications
@@ -28,12 +27,34 @@ def main():
         help="Run without using an AI model"
     )
 
+    parser.add_argument(
+        "--require-llm",
+        action="store_true",
+        help="Require live LLM drafts and fail without offline fallback"
+    )
+
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume from existing drafts.jsonl and reuse matching LLM drafts"
+    )
+
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Process only the first N current applications (for small live test runs)"
+    )
+
     args = parser.parse_args()
 
     process_applications(
         args.input,
         args.output,
-        offline=args.offline
+        offline=args.offline,
+        require_llm=args.require_llm,
+        resume=args.resume,
+        limit=args.limit
     )
 
 

@@ -1,6 +1,59 @@
-.venv/
-__pycache__/
-*.pyc
+# ---------------------------------------------------------------
+# Credentials — never commit real keys (backend/.env.example is safe)
+# ---------------------------------------------------------------
 .env
+.env.local
+.env.*.local
+backend/.env
+
+# ---------------------------------------------------------------
+# Python virtual environments and bytecode
+# ---------------------------------------------------------------
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ---------------------------------------------------------------
+# Node / Vite
+# ---------------------------------------------------------------
+node_modules/
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+yarn-error.log*
+
+# ---------------------------------------------------------------
+# Databases (local staff decisions — not part of the submission)
+# ---------------------------------------------------------------
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+output/*.db
+
+# ---------------------------------------------------------------
+# Logs and interim backup copies of draft output
+# Required outputs (drafts*.jsonl, *.csv, eval*.md) stay tracked.
+# ---------------------------------------------------------------
+*.log
+output/*backup*.jsonl
+
+# ---------------------------------------------------------------
+# Editors and operating system files
+# ---------------------------------------------------------------
 .vscode/
 .idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ---------------------------------------------------------------
+# Local tooling
+# ---------------------------------------------------------------
+.freebuff/
+.env.example.local

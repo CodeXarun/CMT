@@ -1,10 +1,10 @@
 # Evaluation Report
 
-- **Mode**: OFFLINE | **Model**: `N/A (offline)` | **Samples**: 30 | **Evaluated**: 30 | **Runs**: 2
+- **Mode**: GROQ LLM | **Model**: `qwen/qwen3.8-27b` | **Samples**: 30 | **Evaluated**: 30 | **Runs**: 2
 
 ## 1. Tag Evaluation
-- Precision: 0.7419 | Recall: 0.5476 | F1: 0.6301
-- Exact Match: 0.4000 (12/30)
+- Precision: 0.9070 | Recall: 0.9286 | F1: 0.9176
+- Exact Match: 0.8000 (24/30)
 
 ## 2. Needs-Review Evaluation
 - Accuracy: 0.9000 | Precision: 1.0000 | Recall: 0.2500 | F1: 0.4000
@@ -17,26 +17,14 @@
 
 | Sample ID | Expected | Predicted | Incorrect | Missing |
 | --- | --- | --- | --- | --- |
-| S01 | repair | repair, software | software | (none) |
-| S02 | 3d_printing, software | (none) | (none) | 3d_printing, software |
-| S05 | software | (none) | (none) | software |
-| S06 | software | electronics | electronics | software |
-| S10 | 3d_printing | (none) | (none) | 3d_printing |
-| S11 | electronics, woodworking | electronics | (none) | woodworking |
-| S12 | electronics, metalwork | electronics, repair, textiles | repair, textiles | metalwork |
-| S14 | software, textiles | (none) | (none) | software, textiles |
-| S15 | 3d_printing, textiles | (none) | (none) | 3d_printing, textiles |
-| S16 | 3d_printing, electronics | electronics | (none) | 3d_printing |
-| S18 | 3d_printing, metalwork | metalwork | (none) | 3d_printing |
-| S19 | metalwork, repair | repair, textiles | textiles | metalwork |
-| S20 | software, textiles | textiles | (none) | software |
-| S23 | woodworking | (none) | (none) | woodworking |
-| S24 | woodworking | repair, woodworking | repair | (none) |
-| S25 | textiles | woodworking | woodworking | textiles |
-| S26 | metalwork | metalwork, software | software | (none) |
-| S30 | electronics, repair | (none) | (none) | electronics, repair |
+| S02 | 3d_printing, software | software | (none) | 3d_printing |
+| S06 | software | electronics, software | electronics | (none) |
+| S10 | 3d_printing | 3d_printing, software | software | (none) |
+| S12 | electronics, metalwork | electronics, repair | repair | metalwork |
+| S14 | software, textiles | electronics, software, textiles | electronics | (none) |
+| S30 | electronics, repair | repair | (none) | electronics |
 
 ## 4. Run-to-Run Variation & Latency
-- Variation across 2 runs: 0.00% (changed IDs: (none))
-- Avg latency: 0.0001s | Median latency: 0.0000s | Total: 0.0037s
-- LLM requests succeeded: 0 | Failed: 0 | Offline fallbacks: 0
+- Variation across 2 runs: 73.33% (changed IDs: S01, S02, S03, S06, S07, S08, S10, S11, S13, S14, S15, S16, S18, S19, S20, S21, S22, S24, S26, S28, S29, S30)
+- Avg latency: 10.4091s | Median latency: 7.2727s | Total: 624.5474s
+- LLM requests succeeded: 60 | Failed: 0 | Offline fallbacks: 0

@@ -8,7 +8,8 @@ from dotenv import load_dotenv
 
 from src.ai.drafter import generate_ai_draft, generate_offline_draft
 
-load_dotenv()
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BACKEND_DIR, ".env"))
 
 
 def safe_div(num, den):
